@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulation 3D — Ion Ca²⁺ : Tube Cathodique</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #020617;
+            color: #e2e8f0;
+            overflow: hidden;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            background: rgba(51, 65, 85, 0.85);
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+            transition: transform 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type="range"].thumb-rose::-webkit-slider-thumb {
+            background: #f43f5e;
+            box-shadow: 0 0 8px rgba(244, 63, 94, 0.7);
+        }
+        input[type="range"].thumb-cyan::-webkit-slider-thumb {
+            background: #22d3ee;
+            box-shadow: 0 0 8px rgba(34, 211, 238, 0.7);
+        }
+        input[type="range"].thumb-amber::-webkit-slider-thumb {
+            background: #facc15;
+            box-shadow: 0 0 8px rgba(250, 204, 21, 0.7);
+        }
+        input[type="range"].thumb-emerald::-webkit-slider-thumb {
+            background: #34d399;
+            box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+        }
+        input[type="range"].thumb-indigo::-webkit-slider-thumb {
+            background: #818cf8;
+            box-shadow: 0 0 8px rgba(129, 140, 248, 0.7);
+        }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.8); border-radius: 999px; }
+        .glass {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col lg:flex-row bg-slate-950 text-slate-100 select-none">
+
+    <!-- ==================== SCÈNE 3D ==================== -->
+    <div class="relative flex-1 h-[54vh] lg:h-full w-full overflow-hidden">
+        <div id="canvas-container" class="w-full h-full"></div>
+
+        <!-- En-tête flottant -->
+        <div class="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+            <div class="glass rounded-2xl px-3.5 py-2.5 shadow-2xl pointer-events-auto">
+                <h1 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]"></span>
+                    Tube Cathodique 3D — Ion Ca²⁺
+                </h1>
+                <p class="text-[11px] text-slate-400 mt-0.5">
+                    Condensateurs superposés <span class="font-mono text-slate-200">x ∈ [0 ; 12,0 cm]</span> • Écran à <span class="font-mono text-slate-200">x = 30,0 cm</span> (<span class="font-mono">D = 18,0 cm</span>)
+                </p>
+            </div>
+
+            <div id="status-badge" class="glass rounded-xl px-3 py-1.5 text-xs font-semibold text-emerald-300 border border-emerald-500/40 shadow-lg pointer-events-auto">
+                ● Critère k ≥ 40 validé (avec poids)
+            </div>
+        </div>
+
+        <!-- Boutons de vue caméra -->
+        <div class="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-auto">
+            <button id="btn-view-overview" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-slate-200 transition shadow-lg">
+                ⌖ Vue globale
+            </button>
+            <button id="btn-view-profile" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-slate-200 transition shadow-lg">
+                ▭ Vue de profil (Oxy)
+            </button>
+            <button id="btn-view-zoom" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-slate-200 transition shadow-lg">
+                ⊕ Zoom condensateurs
+            </button>
+        </div>
+
+        <div class="hidden sm:block absolute bottom-3 right-3 glass rounded-xl px-2.5 py-1 text-[10px] text-slate-400 pointer-events-none">
+            Clic gauche : pivoter • Molette : zoomer • Clic droit : déplacer
+        </div>
+    </div>
+
+    <!-- ==================== PANNEAU DE CONTRÔLE ==================== -->
+    <aside class="w-full lg:w-[410px] xl:w-[430px] h-[46vh] lg:h-full bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col shrink-0">
+
+        <!-- Barre de lecture -->
+        <div class="p-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-900">
+            <div class="flex items-center gap-1.5">
+                <button id="btn-play-pause" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-lg shadow-cyan-950/50">
+                    <span id="play-icon">⏸</span> <span id="play-text">Pause</span>
+                </button>
+                <button id="btn-reset" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+                    ↺ Réinitialiser
+                </button>
+                <button id="btn-enonce" class="px-2.5 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-400/40 text-indigo-200 text-xs font-medium transition">
+                    ? Énoncé
+                </button>
+            </div>
+            <div class="flex items-center gap-2 text-[11px] text-slate-400 w-36">
+                <span class="shrink-0">Vitesse</span>
+                <input id="slider-speed" type="range" min="0.1" max="2.5" step="0.1" value="1.0">
+                <span id="val-speed" class="font-mono text-slate-200 w-8 text-right">1.0×</span>
+            </div>
+        </div>
+
+        <!-- Contenu défilable -->
+        <div class="p-3.5 space-y-3 overflow-y-auto flex-1">
+
+            <!-- 1. Télémétrie en temps réel -->
+            <div class="bg-slate-950/70 rounded-2xl p-3 border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Télémétrie en temps réel</h2>
+                    <span id="val-time" class="font-mono text-[10px] text-cyan-300">t = 0,00 ms</span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <div class="bg-slate-900/90 rounded-xl p-2 border border-slate-800/80">
+                        <div class="text-[10px] text-slate-400">Position (x ; y)</div>
+                        <div id="tel-pos" class="font-mono font-semibold text-slate-100 mt-0.5">0,00 ; +0,00 cm</div>
+                    </div>
+                    <div class="bg-slate-900/90 rounded-xl p-2 border border-slate-800/80">
+                        <div class="text-[10px] text-slate-400">Vitesse (vₓ ; vᵧ)</div>
+                        <div id="tel-vel" class="font-mono font-semibold text-emerald-300 mt-0.5">33,0 ; +0,0 m/s</div>
+                    </div>
+                    <div class="bg-slate-900/90 rounded-xl p-2 border border-slate-800/80">
+                        <div class="text-[10px] text-slate-400">Accélération (aₓ ; aᵧ)</div>
+                        <div id="tel-acc" class="font-mono font-semibold text-purple-300 mt-0.5">-481 ; +1025 m/s²</div>
+                    </div>
+                    <div class="bg-slate-900/90 rounded-xl p-2 border border-slate-800/80">
+                        <div class="text-[10px] text-slate-400">Sortie (x = L = 12 cm)</div>
+                        <div id="tel-exit" class="font-mono font-semibold text-amber-300 mt-0.5">y₁ = +0,72 cm</div>
+                    </div>
+                    <div class="bg-cyan-950/40 rounded-xl p-2 border border-cyan-500/30 col-span-2 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] text-cyan-300/80">Déviation totale sur l'écran (x = 30 cm)</div>
+                            <div id="tel-screen-y" class="font-mono font-bold text-sm text-cyan-300">+2,91 cm</div>
+                        </div>
+                        <div id="tel-screen-delta" class="text-[10px] font-mono text-slate-400 text-right">
+                            sans g : +2,96 cm<br>écart : -0,05 cm
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Champs électrostatiques & couplage bidirectionnel E <-> F -->
+            <div class="bg-slate-950/70 rounded-2xl p-3 border border-slate-800 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Champs & Couplage E ↔ F</h2>
+                    <span class="text-[10px] font-mono text-slate-400">F = q·E</span>
+                </div>
+
+                <!-- E1 <-> Fe1 -->
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs gap-2">
+                        <label for="slider-e1" class="text-slate-300">Freinage <span class="text-rose-400 font-semibold">E₁</span> (-x)</label>
+                        <div class="flex items-center gap-1">
+                            <input id="input-e1" type="number" min="0" max="400" step="5" value="100"
+                                class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-0.5 text-right font-mono text-[11px] text-rose-300 focus:outline-none focus:border-rose-400">
+                            <span class="text-[10px] font-mono text-slate-400">µV/m</span>
+                        </div>
+                    </div>
+                    <input id="slider-e1" type="range" min="0" max="400" step="5" value="100" class="thumb-rose">
+                    <div class="flex items-center justify-between text-[10px] font-mono text-rose-300/90">
+                        <span id="val-f1">Fₑ₁ = +3,20e-23 N</span>
+                        <label class="flex items-center gap-1 text-slate-400 cursor-pointer">
+                            <span>Sync Fₑ₁:</span>
+                            <input id="input-f1-pN" type="number" step="0.01" value="0.03"
+                                class="w-16 bg-slate-900 border border-slate-700 rounded px-1 py-0.2 text-right font-mono text-[10px] text-rose-200">
+                            <span>pN</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- E2 <-> Fe2 -->
+                <div class="space-y-1 pt-1.5 border-t border-slate-800/80">
+                    <div class="flex items-center justify-between text-xs gap-2">
+                        <label for="slider-e2" class="text-slate-300">Déviation <span class="text-cyan-400 font-semibold">E₂</span> (+y)</label>
+                        <div class="flex items-center gap-1">
+                            <input id="input-e2" type="number" min="0" max="500" step="5" value="215"
+                                class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-0.5 text-right font-mono text-[11px] text-cyan-300 focus:outline-none focus:border-cyan-400">
+                            <span class="text-[10px] font-mono text-slate-400">µV/m</span>
+                        </div>
+                    </div>
+                    <input id="slider-e2" type="range" min="0" max="500" step="5" value="215" class="thumb-cyan">
+                    <div class="flex items-center justify-between text-[10px] font-mono text-cyan-300/90">
+                        <span id="val-f2">Fₑ₂ = +6,88e-23 N</span>
+                        <label class="flex items-center gap-1 text-slate-400 cursor-pointer">
+                            <span>Sync Fₑ₂:</span>
+                            <input id="input-f2-pN" type="number" step="0.01" value="0.07"
+                                class="w-16 bg-slate-900 border border-slate-700 rounded px-1 py-0.2 text-right font-mono text-[10px] text-cyan-200">
+                            <span>pN</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- v0 -->
+                <div class="space-y-1 pt-1.5 border-t border-slate-800/80">
+                    <div class="flex justify-between text-xs">
+                        <label for="slider-v0" class="text-slate-300">Vitesse initiale <span class="text-emerald-400 font-semibold">v₀</span></label>
+                        <span class="font-mono text-emerald-300 text-[11px]"><span id="val-v0">33,0</span> m/s</span>
+                    </div>
+                    <input id="slider-v0" type="range" min="15" max="60" step="0.5" value="33.0" class="thumb-emerald">
+                </div>
+            </div>
+
+            <!-- 3. Charge électrique variable (q = n · e) -->
+            <div class="bg-slate-950/70 rounded-2xl p-3 border border-indigo-500/30 space-y-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Charge variable (q = n · e)</h2>
+                    <span id="val-q-display" class="font-mono text-[11px] font-semibold text-indigo-300">+3,20e-19 C</span>
+                </div>
+                <div class="flex items-center justify-between text-xs gap-2">
+                    <label for="slider-n" class="text-slate-300">Facteur <span class="text-indigo-400 font-semibold">n</span> (e)</label>
+                    <input id="input-n" type="number" min="-4" max="4" step="0.5" value="2"
+                        class="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-right font-mono text-xs text-indigo-300 focus:outline-none focus:border-indigo-400">
+                </div>
+                <input id="slider-n" type="range" min="-4" max="4" step="0.5" value="2" class="thumb-indigo">
+                <div class="flex flex-wrap gap-1 pt-0.5">
+                    <button type="button" data-n="-2" class="preset-n px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">-2e</button>
+                    <button type="button" data-n="-1" class="preset-n px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">-1e</button>
+                    <button type="button" data-n="0" class="preset-n px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">0</button>
+                    <button type="button" data-n="1" class="preset-n px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">+1e</button>
+                    <button type="button" data-n="2" class="preset-n px-2 py-0.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-[10px] text-indigo-200 transition">+2e (Ca²⁺)</button>
+                    <button type="button" data-n="3" class="preset-n px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">+3e</button>
+                </div>
+            </div>
+
+            <!-- 4. Poids & Masse variables (P = m · g) -->
+            <div class="bg-slate-950/70 rounded-2xl p-3 border border-yellow-500/30 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-yellow-400">Poids & Masse (P = m · g)</h2>
+                    <span id="val-p-display" class="font-mono text-[11px] font-semibold text-yellow-300">P = 6,52e-25 N</span>
+                </div>
+
+                <!-- g -->
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs gap-2">
+                        <label for="slider-g" class="text-slate-300">Pesanteur <span class="text-yellow-400 font-semibold">g</span> (m/s²)</label>
+                        <input id="input-g" type="number" min="0" max="50" step="0.01" value="9.81"
+                            class="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-right font-mono text-xs text-yellow-300 focus:outline-none focus:border-yellow-400">
+                    </div>
+                    <input id="slider-g" type="range" min="0" max="50" step="0.01" value="9.81" class="thumb-amber">
+                    <div class="flex flex-wrap gap-1 pt-0.5">
+                        <button type="button" data-g="0" class="preset-g px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">Impesanteur (0)</button>
+                        <button type="button" data-g="1.62" class="preset-g px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">Lune (1,62)</button>
+                        <button type="button" data-g="3.72" class="preset-g px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">Mars (3,72)</button>
+                        <button type="button" data-g="9.81" class="preset-g px-2 py-0.5 rounded-lg bg-yellow-500/20 hover:bg-yellow-500/30 border border-yellow-400/50 text-[10px] text-yellow-200 transition">Terre (9,81)</button>
+                        <button type="button" data-g="24.79" class="preset-g px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition">Jupiter (24,79)</button>
+                    </div>
+                </div>
+
+                <!-- Masse m / m0 -->
+                <div class="space-y-1 pt-1.5 border-t border-slate-800/80">
+                    <div class="flex items-center justify-between text-xs gap-2">
+                        <label for="slider-m" class="text-slate-300">Masse <span class="text-yellow-300 font-semibold">m / m₀</span> (<span id="val-m-mult" class="font-mono">1,0</span>×)</label>
+                        <div class="flex items-center gap-1">
+                            <input id="input-m" type="number" min="0.1" max="5" step="0.1" value="1.0"
+                                class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-0.5 text-right font-mono text-[11px] text-yellow-200 focus:outline-none focus:border-yellow-400">
+                            <span id="val-m-kg" class="font-mono text-[10px] text-slate-400">6,65e-26 kg</span>
+                        </div>
+                    </div>
+                    <input id="slider-m" type="range" min="0.1" max="5" step="0.1" value="1.0" class="thumb-amber">
+                </div>
+
+                <!-- Critère k >= 40 -->
+                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                    <div id="badge-k1" class="rounded-xl px-2.5 py-1.5 border text-[10px] font-mono bg-emerald-950/50 border-emerald-500/40 text-emerald-300">
+                        |Fₑ₁|/P = 49,1 (≥ 40)
+                    </div>
+                    <div id="badge-k2" class="rounded-xl px-2.5 py-1.5 border text-[10px] font-mono bg-emerald-950/50 border-emerald-500/40 text-emerald-300">
+                        |Fₑ₂|/P = 105,5 (≥ 40)
+                    </div>
+                </div>
+                <p id="text-k-status" class="text-[10px] text-emerald-300 font-medium">
+                    ● Critère k ≥ 40 respecté : le poids est négligeable devant Fₑ₁ et Fₑ₂.
+                </p>
+            </div>
+
+            <!-- 5. Vecteurs & Trajectoires -->
+            <div class="bg-slate-950/70 rounded-2xl p-3 border border-slate-800 space-y-2">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Vecteurs & Référence</h2>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <label class="flex items-center gap-2 cursor-pointer text-rose-400">
+                        <input id="chk-fe1" type="checkbox" checked class="accent-rose-500 rounded">
+                        <span>Force <span class="font-mono font-bold">Fₑ₁</span> (rouge)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer text-cyan-400">
+                        <input id="chk-fe2" type="checkbox" checked class="accent-cyan-500 rounded">
+                        <span>Force <span class="font-mono font-bold">Fₑ₂</span> (cyan)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer text-emerald-400">
+                        <input id="chk-v" type="checkbox" checked class="accent-emerald-500 rounded">
+                        <span>Vitesse <span class="font-mono font-bold">v</span> (vert)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer text-yellow-400">
+                        <input id="chk-p" type="checkbox" checked class="accent-amber-400 rounded">
+                        <span>Poids <span class="font-mono font-bold">P</span> (jaune)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer text-slate-300 col-span-2">
+                        <input id="chk-ref" type="checkbox" checked class="accent-slate-400 rounded">
+                        <span>Trajectoire de référence sans gravité (pointillés)</span>
+                    </label>
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- Modale Énoncé & Rappel -->
+    <div id="modal-enonce" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-3 text-sm text-slate-200">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                <h3 class="font-bold text-base text-white">Énoncé & Rappel — Tube cathodique</h3>
+                <button id="btn-close-enonce" class="text-slate-400 hover:text-white text-lg leading-none px-1">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+                Un ion de charge <span class="font-mono text-indigo-300">q = n·e</span> (défaut <span class="font-mono">+2e</span> pour Ca²⁺) et de masse <span class="font-mono text-yellow-300">m = 6,65×10⁻²⁶ kg</span> entre en <span class="font-mono">O(0;0)</span> à <span class="font-mono">v₀ = 33,0 m/s</span> dans deux condensateurs superposés (<span class="font-mono">L = 12,0 cm</span>) soumis à <span class="font-mono text-rose-300">E₁ = 100 µV/m</span> (-x) et <span class="font-mono text-cyan-300">E₂ = 215 µV/m</span> (+y), puis rejoint l'écran à <span class="font-mono">x = 30,0 cm</span> (<span class="font-mono">D = 18,0 cm</span>).
+            </p>
+            <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 font-mono text-[11px] space-y-1 text-slate-300">
+                <div>• <span class="text-rose-300">Fₑ₁ = q·E₁</span> &nbsp;|&nbsp; <span class="text-cyan-300">Fₑ₂ = q·E₂</span> &nbsp;|&nbsp; <span class="text-yellow-300">P = m·g</span></div>
+                <div>• Condensateurs : <span class="text-purple-300">aₓ = -qE₁/m</span>, <span class="text-purple-300">aᵧ = (qE₂ - mg)/m</span></div>
+                <div>• Après sortie : <span class="text-slate-400">aₓ = 0</span>, <span class="text-yellow-300">aᵧ = -g</span></div>
+                <div>• Critère de négligeabilité : <span class="text-emerald-300">|Fₑ| / P ≥ 40</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. CONSTANTES PHYSIQUES (SI)
+        // ============================================================
+        const E_ELEM = 1.60e-19;
+        const M0_ION = 6.65e-26;
+        const L_COND = 0.120;
+        const D_SCREEN = 0.180;
+        const X_SCREEN = L_COND + D_SCREEN;
+        const K_THRESHOLD = 40.0;
+
+        const SCALE = 24.0;
+        const to3DX = x => (x - X_SCREEN * 0.5) * SCALE;
+        const to3DY = y => y * SCALE;
+
+        const state = {
+            nCharge: 2.0,
+            g: 9.81,
+            mMult: 1.0,
+            E1_uVm: 100,
+            E2_uVm: 215,
+            v0: 33.0,
+            playing: true,
+            speed: 1.0,
+            showFe1: true,
+            showFe2: true,
+            showV: true,
+            showP: true,
+            showRef: true
+        };
+
+        let simData = {
+            samples: [],
+            exitY: 0,
+            finalY: 0,
+            finalYNoG: 0,
+            Fe1: 0,
+            Fe2: 0,
+            P: 0
+        };
+        let animProgress = 0;
+
+        // ============================================================
+        // 2. SCÈNE THREE.JS
+        // ============================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020617);
+
+        const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.05, 100);
+        const CAM_PRESETS = {
+            overview: { pos: new THREE.Vector3(-0.6, 2.5, 10.6), target: new THREE.Vector3(0.0, 0.15, 0) },
+            profile:  { pos: new THREE.Vector3(0.0, 0.15, 10.2), target: new THREE.Vector3(0.0, 0.15, 0) },
+            zoom:     { pos: new THREE.Vector3(to3DX(0.06), 1.35, 4.9), target: new THREE.Vector3(to3DX(0.06), 0.05, 0) }
+        };
+        camera.position.copy(CAM_PRESETS.overview.pos);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.copy(CAM_PRESETS.overview.target);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+        const light1 = new THREE.DirectionalLight(0xe0f2fe, 0.95);
+        light1.position.set(5, 8, 6);
+        scene.add(light1);
+        const light2 = new THREE.DirectionalLight(0x38bdf8, 0.45);
+        light2.position.set(-5, -4, -4);
+        scene.add(light2);
+
+        const grid = new THREE.GridHelper(12, 24, 0x1e293b, 0x0f172a);
+        grid.position.y = -2.2;
+        scene.add(grid);
+
+        // ============================================================
+        // 3. TUBE CATHODIQUE, CONDENSATEURS & ÉCRAN
+        // ============================================================
+        const tubeGroup = new THREE.Group();
+        scene.add(tubeGroup);
+
+        const tubeRadius = 1.65;
+        const tubeLength = X_SCREEN * SCALE + 1.2;
+
+        const glassGeo = new THREE.CylinderGeometry(tubeRadius, tubeRadius, tubeLength, 48, 1, true);
+        glassGeo.rotateZ(Math.PI / 2);
+        const glassCylinder = new THREE.Mesh(
+            glassGeo,
+            new THREE.MeshPhysicalMaterial({
+                color: 0xcbe8ff, transparent: true, opacity: 0.10,
+                roughness: 0.08, metalness: 0.05, depthWrite: false, side: THREE.DoubleSide
+            })
+        );
+        glassCylinder.position.x = to3DX(X_SCREEN * 0.5);
+        tubeGroup.add(glassCylinder);
+
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.3 });
+        [to3DX(0) - 0.55, to3DX(0), to3DX(L_COND), to3DX(X_SCREEN)].forEach(rx => {
+            const ringGeo = new THREE.TorusGeometry(tubeRadius, 0.038, 14, 48);
+            ringGeo.rotateY(Math.PI / 2);
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.x = rx;
+            tubeGroup.add(ring);
+        });
+
+        const axisGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(to3DX(0), 0, 0),
+            new THREE.Vector3(to3DX(X_SCREEN), 0, 0)
+        ]);
+        const axisLine = new THREE.Line(
+            axisGeo,
+            new THREE.LineDashedMaterial({ color: 0x64748b, dashSize: 0.14, gapSize: 0.10, transparent: true, opacity: 0.7 })
+        );
+        axisLine.computeLineDistances();
+        tubeGroup.add(axisLine);
+
+        // Canon à ions
+        const cathodeGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.5, 24);
+        cathodeGeo.rotateZ(Math.PI / 2);
+        const cathode = new THREE.Mesh(cathodeGeo, new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.85 }));
+        cathode.position.x = to3DX(0) - 0.42;
+        const nozzleGeo = new THREE.CylinderGeometry(0.30, 0.30, 0.18, 24);
+        nozzleGeo.rotateZ(Math.PI / 2);
+        const nozzle = new THREE.Mesh(nozzleGeo, new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.25 }));
+        nozzle.position.x = to3DX(0) - 0.09;
+        tubeGroup.add(cathode, nozzle);
+
+        // Condensateur 1 (plaques verticales de freinage)
+        function createBrakingPlate(colorHex) {
+            const shape = new THREE.Shape();
+            const w = 1.05, h = 1.05;
+            shape.moveTo(-w, -h); shape.lineTo(w, -h); shape.lineTo(w, h); shape.lineTo(-w, h); shape.closePath();
+            const hole = new THREE.Path();
+            hole.absarc(0, 0, 0.26, 0, Math.PI * 2, true);
+            shape.holes.push(hole);
+            const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false });
+            geo.center();
+            geo.rotateY(Math.PI / 2);
+            return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colorHex, transparent: true, opacity: 0.35, metalness: 0.5, roughness: 0.3 }));
+        }
+        const plate1Left = createBrakingPlate(0xf43f5e);
+        plate1Left.position.x = to3DX(0);
+        const plate1Right = createBrakingPlate(0xf43f5e);
+        plate1Right.position.x = to3DX(L_COND);
+        tubeGroup.add(plate1Left, plate1Right);
+
+        // Condensateur 2 (plaques horizontales de déviation)
+        const plate2Len = L_COND * SCALE;
+        const plate2Geo = new THREE.BoxGeometry(plate2Len, 0.06, 1.85);
+        const plate2Top = new THREE.Mesh(plate2Geo, new THREE.MeshStandardMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.38, metalness: 0.5, roughness: 0.3 }));
+        plate2Top.position.set(to3DX(L_COND * 0.5), 1.08, 0);
+        const plate2Bot = new THREE.Mesh(plate2Geo, new THREE.MeshStandardMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.38, metalness: 0.5, roughness: 0.3 }));
+        plate2Bot.position.set(to3DX(L_COND * 0.5), -1.08, 0);
+        tubeGroup.add(plate2Top, plate2Bot);
+
+        // Écran fluorescent
+        const screenCanvas = document.createElement('canvas');
+        screenCanvas.width = 512;
+        screenCanvas.height = 512;
+        const sctx = screenCanvas.getContext('2d');
+        sctx.fillStyle = '#041b16';
+        sctx.fillRect(0, 0, 512, 512);
+        sctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        sctx.lineWidth = 2;
+        sctx.beginPath();
+        sctx.moveTo(256, 0); sctx.lineTo(256, 512);
+        sctx.moveTo(0, 256); sctx.lineTo(512, 256);
+        sctx.stroke();
+        sctx.font = 'bold 20px JetBrains Mono';
+        sctx.fillStyle = '#6ee7b7';
+        for (let cm = -6; cm <= 6; cm += 2) {
+            const py = 256 - (cm / (tubeRadius / SCALE * 100)) * 256;
+            sctx.strokeStyle = cm === 0 ? 'rgba(110,231,183,0.9)' : 'rgba(52,211,153,0.4)';
+            sctx.beginPath();
+            sctx.moveTo(232, py); sctx.lineTo(280, py);
+            sctx.stroke();
+            if (cm !== 0) sctx.fillText((cm > 0 ? '+' : '') + cm + ' cm', 292, py + 7);
+        }
+        const screenTex = new THREE.CanvasTexture(screenCanvas);
+        const screenGeo = new THREE.CircleGeometry(tubeRadius, 48);
+        screenGeo.rotateY(-Math.PI / 2);
+        const screenMesh = new THREE.Mesh(screenGeo, new THREE.MeshBasicMaterial({ map: screenTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
+        screenMesh.position.x = to3DX(X_SCREEN);
+        tubeGroup.add(screenMesh);
+
+        // Point d'impact lumineux
+        const impactSpot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 20), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+        const impactHalo = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 20), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.32 }));
+        impactSpot.add(impactHalo);
+        impactSpot.position.set(to3DX(X_SCREEN) - 0.02, 0, 0);
+        tubeGroup.add(impactSpot);
+
+        // Ion Ca2+ (sans aucune étiquette flottante)
+        const ionMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 24, 24),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.85, roughness: 0.2 })
+        );
+        scene.add(ionMesh);
+
+        // Trajectoire réelle (ruban) & référence sans gravité (pointillés)
+        let trajectoryRibbon = null;
+        let refLine = null;
+
+        // Vecteurs attachés à l'ion
+        const vecFe1 = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(), 1, 0xf43f5e, 0.22, 0.12);
+        const vecFe2 = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x22d3ee, 0.22, 0.12);
+        const vecV   = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0x34d399, 0.22, 0.12);
+        const vecP   = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 1, 0xfacc15, 0.24, 0.13);
+        scene.add(vecFe1, vecFe2, vecV, vecP);
+
+        // ============================================================
+        // 4. PHYSIQUE & SYNCHRONISATION BIDIRECTIONNELLE E <-> F
+        // ============================================================
+        const fmtFr = (num, dec = 2) => num.toFixed(dec).replace('.', ',');
+        let syncingForce = false;
+
+        function computePhysics() {
+            const q = state.nCharge * E_ELEM;
+            const m = M0_ION * state.mMult;
+            const E1 = state.E1_uVm * 1e-6;
+            const E2 = state.E2_uVm * 1e-6;
+            const Fe1 = q * E1;
+            const Fe2 = q * E2;
+            const P = m * state.g;
+
+            const axIn = -Fe1 / m;
+            const ayIn = (Fe2 - P) / m;
+            const ayOut = -state.g;
+
+            const disc = state.v0 * state.v0 + 2 * axIn * L_COND;
+            const samples = [];
+            const refPts = [];
+            let exitY = 0, exitVx = 0, exitVy = 0, finalY = 0, finalYNoG = 0;
+
+            if (disc > 0 && Math.abs(axIn) > 1e-9) {
+                exitVx = Math.sqrt(disc);
+                const t1 = (exitVx - state.v0) / axIn;
+                exitY = 0.5 * ayIn * t1 * t1;
+                exitVy = ayIn * t1;
+                const t2 = D_SCREEN / exitVx;
+                finalY = exitY + exitVy * t2 - 0.5 * state.g * t2 * t2;
+
+                const ayInNoG = Fe2 / m;
+                const exitYNoG = 0.5 * ayInNoG * t1 * t1;
+                const exitVyNoG = ayInNoG * t1;
+                finalYNoG = exitYNoG + exitVyNoG * t2;
+
+                const n1 = 70;
+                for (let i = 0; i <= n1; i++) {
+                    const t = (i / n1) * t1;
+                    const x = state.v0 * t + 0.5 * axIn * t * t;
+                    const y = 0.5 * ayIn * t * t;
+                    samples.push({ t, x, y, vx: state.v0 + axIn * t, vy: ayIn * t, ax: axIn, ay: ayIn, inZone: true });
+                    refPts.push(new THREE.Vector3(to3DX(x), to3DY(0.5 * ayInNoG * t * t), 0));
+                }
+                const n2 = 70;
+                for (let i = 1; i <= n2; i++) {
+                    const tau = (i / n2) * t2;
+                    const x = L_COND + exitVx * tau;
+                    const y = exitY + exitVy * tau - 0.5 * state.g * tau * tau;
+                    samples.push({ t: t1 + tau, x, y, vx: exitVx, vy: exitVy - state.g * tau, ax: 0, ay: ayOut, inZone: false });
+                    refPts.push(new THREE.Vector3(to3DX(x), to3DY(exitYNoG + exitVyNoG * tau), 0));
+                }
+            } else {
+                const t1 = L_COND / state.v0;
+                exitVx = state.v0;
+                exitY = 0.5 * ayIn * t1 * t1;
+                exitVy = ayIn * t1;
+                const t2 = D_SCREEN / exitVx;
+                finalY = exitY + exitVy * t2 - 0.5 * state.g * t2 * t2;
+
+                const ayInNoG = Fe2 / m;
+                const exitYNoG = 0.5 * ayInNoG * t1 * t1;
+                const exitVyNoG = ayInNoG * t1;
+                finalYNoG = exitYNoG + exitVyNoG * t2;
+
+                for (let i = 0; i <= 70; i++) {
+                    const t = (i / 70) * t1;
+                    const x = state.v0 * t;
+                    samples.push({ t, x, y: 0.5 * ayIn * t * t, vx: state.v0, vy: ayIn * t, ax: 0, ay: ayIn, inZone: true });
+                    refPts.push(new THREE.Vector3(to3DX(x), to3DY(0.5 * ayInNoG * t * t), 0));
+                }
+                for (let i = 1; i <= 70; i++) {
+                    const tau = (i / 70) * t2;
+                    const x = L_COND + exitVx * tau;
+                    samples.push({ t: t1 + tau, x, y: exitY + exitVy * tau - 0.5 * state.g * tau * tau, vx: exitVx, vy: exitVy - state.g * tau, ax: 0, ay: ayOut, inZone: false });
+                    refPts.push(new THREE.Vector3(to3DX(x), to3DY(exitYNoG + exitVyNoG * tau), 0));
+                }
+            }
+
+            simData = { samples, exitY, finalY, finalYNoG, Fe1, Fe2, P };
+
+            if (trajectoryRibbon) {
+                scene.remove(trajectoryRibbon);
+                trajectoryRibbon.geometry.dispose();
+            }
+            const curve = new THREE.CatmullRomCurve3(samples.map(s => new THREE.Vector3(to3DX(s.x), to3DY(s.y), 0)));
+            trajectoryRibbon = new THREE.Mesh(
+                new THREE.TubeGeometry(curve, 110, 0.032, 8, false),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 })
+            );
+            scene.add(trajectoryRibbon);
+
+            if (refLine) {
+                scene.remove(refLine);
+                refLine.geometry.dispose();
+            }
+            const refGeo = new THREE.BufferGeometry().setFromPoints(refPts);
+            refLine = new THREE.Line(
+                refGeo,
+                new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.55 })
+            );
+            refLine.computeLineDistances();
+            refLine.visible = state.showRef;
+            scene.add(refLine);
+
+            const clampedY = Math.max(-tubeRadius + 0.12, Math.min(tubeRadius - 0.12, to3DY(finalY)));
+            impactSpot.position.set(to3DX(X_SCREEN) - 0.02, clampedY, 0);
+
+            updateUI(q, m, Fe1, Fe2, P);
+        }
+
+        function updateUI(q, m, Fe1, Fe2, P) {
+            document.getElementById('val-q-display').textContent = `${q > 0 ? '+' : ''}${q === 0 ? '0' : q.toExponential(2)} C`;
+            document.getElementById('val-p-display').textContent = `P = ${P === 0 ? '0' : P.toExponential(2)} N`;
+            document.getElementById('val-m-mult').textContent = fmtFr(state.mMult, 1);
+            document.getElementById('val-m-kg').textContent = `${m.toExponential(2)} kg`;
+            document.getElementById('val-f1').textContent = `Fₑ₁ = ${Fe1 > 0 ? '+' : ''}${Fe1 === 0 ? '0' : Fe1.toExponential(2)} N`;
+            document.getElementById('val-f2').textContent = `Fₑ₂ = ${Fe2 > 0 ? '+' : ''}${Fe2 === 0 ? '0' : Fe2.toExponential(2)} N`;
+            document.getElementById('val-v0').textContent = fmtFr(state.v0, 1);
+
+            if (!syncingForce) {
+                document.getElementById('input-f1-pN').value = (Fe1 * 1e12).toFixed(2);
+                document.getElementById('input-f2-pN').value = (Fe2 * 1e12).toFixed(2);
+            }
+
+            document.getElementById('tel-exit').textContent = `y₁ = ${simData.exitY >= 0 ? '+' : ''}${fmtFr(simData.exitY * 100)} cm`;
+            document.getElementById('tel-screen-y').textContent = `${simData.finalY >= 0 ? '+' : ''}${fmtFr(simData.finalY * 100)} cm`;
+            const diff = (simData.finalY - simData.finalYNoG) * 100;
+            document.getElementById('tel-screen-delta').innerHTML =
+                `sans g : ${simData.finalYNoG >= 0 ? '+' : ''}${fmtFr(simData.finalYNoG * 100)} cm<br>écart : ${diff >= 0 ? '+' : ''}${fmtFr(diff)} cm`;
+
+            const b1 = document.getElementById('badge-k1');
+            const b2 = document.getElementById('badge-k2');
+            const txt = document.getElementById('text-k-status');
+            const statusBadge = document.getElementById('status-badge');
+
+            if (P <= 0) {
+                b1.className = b2.className = 'rounded-xl px-2.5 py-1.5 border text-[10px] font-mono bg-cyan-950/50 border-cyan-500/40 text-cyan-300';
+                b1.textContent = '|Fₑ₁|/P = ∞ (P = 0)';
+                b2.textContent = '|Fₑ₂|/P = ∞ (P = 0)';
+                txt.className = 'text-[10px] text-cyan-300 font-medium';
+                txt.textContent = '● Impesanteur : le poids est nul.';
+                statusBadge.className = 'glass rounded-xl px-3 py-1.5 text-xs font-semibold text-cyan-300 border border-cyan-500/40 shadow-lg pointer-events-auto';
+                statusBadge.textContent = '● Impesanteur (P = 0)';
+            } else {
+                const k1 = Math.abs(Fe1) / P;
+                const k2 = Math.abs(Fe2) / P;
+                const ok1 = k1 >= K_THRESHOLD;
+                const ok2 = k2 >= K_THRESHOLD;
+                b1.className = `rounded-xl px-2.5 py-1.5 border text-[10px] font-mono ${ok1 ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300' : 'bg-rose-950/50 border-rose-500/40 text-rose-300'}`;
+                b2.className = `rounded-xl px-2.5 py-1.5 border text-[10px] font-mono ${ok2 ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300' : 'bg-rose-950/50 border-rose-500/40 text-rose-300'}`;
+                b1.textContent = `|Fₑ₁|/P = ${fmtFr(k1, 1)} (${ok1 ? '≥ 40' : '< 40'})`;
+                b2.textContent = `|Fₑ₂|/P = ${fmtFr(k2, 1)} (${ok2 ? '≥ 40' : '< 40'})`;
+                if (ok1 && ok2) {
+                    txt.className = 'text-[10px] text-emerald-300 font-medium';
+                    txt.textContent = '● Critère k ≥ 40 respecté : le poids est négligeable devant Fₑ₁ et Fₑ₂.';
+                    statusBadge.className = 'glass rounded-xl px-3 py-1.5 text-xs font-semibold text-emerald-300 border border-emerald-500/40 shadow-lg pointer-events-auto';
+                    statusBadge.textContent = '● Critère k ≥ 40 validé (avec poids)';
+                } else {
+                    txt.className = 'text-[10px] text-amber-300 font-medium';
+                    txt.textContent = '▲ Critère k ≥ 40 non respecté : le poids n’est plus négligeable !';
+                    statusBadge.className = 'glass rounded-xl px-3 py-1.5 text-xs font-semibold text-amber-300 border border-amber-500/40 shadow-lg pointer-events-auto';
+                    statusBadge.textContent = '▲ Poids non négligeable (k < 40)';
+                }
+            }
+        }
+
+        // ============================================================
+        // 5. ÉVÉNEMENTS
+        // ============================================================
+        function setE1(val) {
+            const c = Math.max(0, Math.min(400, val));
+            state.E1_uVm = c;
+            document.getElementById('slider-e1').value = c;
+            document.getElementById('input-e1').value = c;
+            computePhysics();
+        }
+        function setE2(val) {
+            const c = Math.max(0, Math.min(500, val));
+            state.E2_uVm = c;
+            document.getElementById('slider-e2').value = c;
+            document.getElementById('input-e2').value = c;
+            computePhysics();
+        }
+        function setN(val) {
+            const c = Math.max(-4, Math.min(4, val));
+            state.nCharge = c;
+            document.getElementById('slider-n').value = c;
+            document.getElementById('input-n').value = c;
+            computePhysics();
+        }
+        function setG(val) {
+            const c = Math.max(0, Math.min(50, val));
+            state.g = c;
+            document.getElementById('slider-g').value = c;
+            document.getElementById('input-g').value = c.toFixed(2);
+            computePhysics();
+        }
+        function setM(val) {
+            const c = Math.max(0.1, Math.min(5, val));
+            state.mMult = c;
+            document.getElementById('slider-m').value = c;
+            document.getElementById('input-m').value = c.toFixed(1);
+            computePhysics();
+        }
+
+        document.getElementById('slider-e1').addEventListener('input', e => setE1(parseFloat(e.target.value)));
+        document.getElementById('input-e1').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) setE1(v); });
+        document.getElementById('slider-e2').addEventListener('input', e => setE2(parseFloat(e.target.value)));
+        document.getElementById('input-e2').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) setE2(v); });
+
+        // Couplage inverse F -> E (pour q != 0)
+        document.getElementById('input-f1-pN').addEventListener('input', e => {
+            const q = state.nCharge * E_ELEM;
+            const fN = parseFloat(e.target.value) * 1e-12;
+            if (Math.abs(q) > 1e-30 && !Number.isNaN(fN)) {
+                syncingForce = true;
+                setE1((fN / q) * 1e6);
+                syncingForce = false;
+            }
+        });
+        document.getElementById('input-f2-pN').addEventListener('input', e => {
+            const q = state.nCharge * E_ELEM;
+            const fN = parseFloat(e.target.value) * 1e-12;
+            if (Math.abs(q) > 1e-30 && !Number.isNaN(fN)) {
+                syncingForce = true;
+                setE2((fN / q) * 1e6);
+                syncingForce = false;
+            }
+        });
+
+        document.getElementById('slider-n').addEventListener('input', e => setN(parseFloat(e.target.value)));
+        document.getElementById('input-n').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) setN(v); });
+        document.querySelectorAll('.preset-n').forEach(btn => btn.addEventListener('click', () => setN(parseFloat(btn.dataset.n))));
+
+        document.getElementById('slider-g').addEventListener('input', e => setG(parseFloat(e.target.value)));
+        document.getElementById('input-g').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) setG(v); });
+        document.querySelectorAll('.preset-g').forEach(btn => btn.addEventListener('click', () => setG(parseFloat(btn.dataset.g))));
+
+        document.getElementById('slider-m').addEventListener('input', e => setM(parseFloat(e.target.value)));
+        document.getElementById('input-m').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) setM(v); });
+
+        document.getElementById('slider-v0').addEventListener('input', e => { state.v0 = parseFloat(e.target.value); computePhysics(); });
+        document.getElementById('slider-speed').addEventListener('input', e => {
+            state.speed = parseFloat(e.target.value);
+            document.getElementById('val-speed').textContent = `${state.speed.toFixed(1)}×`;
+        });
+
+        document.getElementById('chk-fe1').addEventListener('change', e => state.showFe1 = e.target.checked);
+        document.getElementById('chk-fe2').addEventListener('change', e => state.showFe2 = e.target.checked);
+        document.getElementById('chk-v').addEventListener('change', e => state.showV = e.target.checked);
+        document.getElementById('chk-p').addEventListener('change', e => state.showP = e.target.checked);
+        document.getElementById('chk-ref').addEventListener('change', e => {
+            state.showRef = e.target.checked;
+            if (refLine) refLine.visible = state.showRef;
+        });
+
+        document.getElementById('btn-play-pause').addEventListener('click', () => {
+            state.playing = !state.playing;
+            document.getElementById('play-icon').textContent = state.playing ? '⏸' : '▶';
+            document.getElementById('play-text').textContent = state.playing ? 'Pause' : 'Lecture';
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            animProgress = 0;
+            state.speed = 1.0;
+            document.getElementById('slider-speed').value = 1.0;
+            document.getElementById('val-speed').textContent = '1.0×';
+            document.getElementById('slider-v0').value = 33.0;
+            state.v0 = 33.0;
+            setE1(100);
+            setE2(215);
+            setN(2.0);
+            setG(9.81);
+            setM(1.0);
+        });
+
+        const applyPreset = p => { camera.position.copy(p.pos); controls.target.copy(p.target); controls.update(); };
+        document.getElementById('btn-view-overview').addEventListener('click', () => applyPreset(CAM_PRESETS.overview));
+        document.getElementById('btn-view-profile').addEventListener('click', () => applyPreset(CAM_PRESETS.profile));
+        document.getElementById('btn-view-zoom').addEventListener('click', () => applyPreset(CAM_PRESETS.zoom));
+
+        const modalEnonce = document.getElementById('modal-enonce');
+        document.getElementById('btn-enonce').addEventListener('click', () => modalEnonce.classList.remove('hidden'));
+        document.getElementById('btn-close-enonce').addEventListener('click', () => modalEnonce.classList.add('hidden'));
+        modalEnonce.addEventListener('click', e => { if (e.target === modalEnonce) modalEnonce.classList.add('hidden'); });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // ============================================================
+        // 6. BOUCLE D'ANIMATION
+        // ============================================================
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            const samples = simData.samples;
+            if (samples.length > 1) {
+                if (state.playing) {
+                    animProgress += 0.0045 * state.speed;
+                    if (animProgress >= 1) animProgress = 0;
+                }
+                const s = samples[Math.min(samples.length - 1, Math.floor(animProgress * (samples.length - 1)))];
+                const px = to3DX(s.x);
+                const py = to3DY(s.y);
+                ionMesh.position.set(px, py, 0);
+
+                document.getElementById('val-time').textContent = `t = ${fmtFr(s.t * 1000)} ms`;
+                document.getElementById('tel-pos').textContent = `${fmtFr(s.x * 100)} ; ${s.y >= 0 ? '+' : ''}${fmtFr(s.y * 100)} cm`;
+                document.getElementById('tel-vel').textContent = `${fmtFr(s.vx, 1)} ; ${s.vy >= 0 ? '+' : ''}${fmtFr(s.vy, 1)} m/s`;
+                document.getElementById('tel-acc').textContent = `${s.ax.toFixed(0)} ; ${s.ay >= 0 ? '+' : ''}${s.ay.toFixed(0)} m/s²`;
+
+                const vMag = Math.hypot(s.vx, s.vy);
+                vecV.visible = state.showV && vMag > 0.1;
+                if (vecV.visible) {
+                    vecV.position.set(px, py, 0);
+                    vecV.setDirection(new THREE.Vector3(s.vx / vMag, s.vy / vMag, 0));
+                    vecV.setLength(Math.min(1.6, vMag * 0.036), 0.22, 0.12);
+                }
+
+                const fScale = 1.0 / 6.5e-23;
+                const absFe1 = Math.abs(simData.Fe1);
+                vecFe1.visible = state.showFe1 && s.inZone && absFe1 > 0;
+                if (vecFe1.visible) {
+                    vecFe1.position.set(px, py, 0);
+                    vecFe1.setDirection(new THREE.Vector3(simData.Fe1 >= 0 ? -1 : 1, 0, 0));
+                    vecFe1.setLength(Math.max(0.3, Math.min(1.6, absFe1 * fScale)), 0.22, 0.12);
+                }
+
+                const absFe2 = Math.abs(simData.Fe2);
+                vecFe2.visible = state.showFe2 && s.inZone && absFe2 > 0;
+                if (vecFe2.visible) {
+                    vecFe2.position.set(px, py, 0);
+                    vecFe2.setDirection(new THREE.Vector3(0, simData.Fe2 >= 0 ? 1 : -1, 0));
+                    vecFe2.setLength(Math.max(0.3, Math.min(1.6, absFe2 * fScale)), 0.22, 0.12);
+                }
+
+                vecP.visible = state.showP && simData.P > 0;
+                if (vecP.visible) {
+                    vecP.position.set(px, py, 0);
+                    const pRef = M0_ION * 9.81;
+                    const pLen = Math.max(0.28, Math.min(2.2, 0.72 * (simData.P / pRef)));
+                    vecP.setDirection(new THREE.Vector3(0, -1, 0));
+                    vecP.setLength(pLen, Math.min(0.24, pLen * 0.34), Math.min(0.13, pLen * 0.19));
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = () => {
+            computePhysics();
+            animate();
+        };
+    </script>
+</body>
+</html>
